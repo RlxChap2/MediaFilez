@@ -42,6 +42,31 @@ export function isUserFacingError(error) {
     return error instanceof UserFacingError || error?.name === "UserFacingError";
 }
 
+export function redactSensitive(value) {
+    return String(value)
+        .replace(/https?:\/\/[^\s<>"']+/gi, (raw) => {
+            try {
+                const url = new URL(raw);
+
+                if (url.username || url.password) {
+                    url.username = "redacted";
+                    url.password = "";
+                }
+
+                if (url.search) url.search = "?redacted";
+                if (url.hash) url.hash = "#redacted";
+                return url.href;
+            } catch {
+                return "[redacted URL]";
+            }
+        })
+        .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi, "$1 [redacted]")
+        .replace(
+            /((?:authorization|cookie|set-cookie|api[_-]?key|access[_-]?token|password)\s*[:=]\s*)[^\r\n]+/gi,
+            "$1[redacted]",
+        );
+}
+
 export function messageForError(error) {
     if (isUserFacingError(error)) return error.message;
 

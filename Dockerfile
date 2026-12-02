@@ -5,7 +5,8 @@ WORKDIR /app
 ARG GALLERY_DL_VERSION=1.32.10
 ARG YT_DLP_VERSION=2026.8.19
 
-RUN apk add --no-cache ca-certificates ffmpeg python3 py3-pip \
+RUN apk upgrade --no-cache \
+  && apk add --no-cache ca-certificates ffmpeg python3 'py3-pip>=26.1.2-r1' \
   && python3 -m venv /opt/gallery-dl \
   && /opt/gallery-dl/bin/pip install --no-cache-dir \
     "gallery-dl==${GALLERY_DL_VERSION}" \
@@ -28,7 +29,9 @@ ENV NODE_ENV=production \
     FFPROBE_PATH=/usr/bin/ffprobe \
     YTDLP_PATH=/usr/local/bin/yt-dlp
 
-RUN apk add --no-cache 'zlib>=1.4-r0'
+RUN apk add --no-cache 'zlib>=1.4-r0' \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /root/.cache/node/corepack \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx
 USER node
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=3 CMD ["node", "scripts/healthcheck.mjs"]
 CMD ["node", "src/index.js"]
