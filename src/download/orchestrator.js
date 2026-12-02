@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.js";
-import { DownloadMethodError, UserFacingError, userError } from "../utils/errors.js";
+import { DownloadMethodError, UserFacingError, redactSensitive, userError } from "../utils/errors.js";
 import { assertPublicHttpUrl } from "../utils/security.js";
 import { log } from "../utils/logger.js";
 import { classifySource, planEngines } from "./planner.js";
@@ -32,7 +32,7 @@ const DEFAULT_ENGINES = new Map([
 ]);
 
 function compactEngineError(message) {
-    const detail = String(message || "Unknown engine failure")
+    const detail = redactSensitive(message || "Unknown engine failure")
         .replace(/\s+/g, " ")
         .trim();
 
@@ -78,6 +78,18 @@ function publicFailure(rawUrl, attempts, outputType) {
 
     if (source.youtube && /sign in to confirm you(?:['’])?re not a bot/i.test(messages)) {
         return "YouTube requested verification for this download. Try again later.";
+    }
+
+    if (
+        source.tiktok &&
+        attempts.some(
+            ({ engine, error }) =>
+                (engine === "yt-dlp" &&
+                    /^ERROR: \[TikTok\] \d+: Video not available, status code 10231\b/i.test(error)) ||
+                (engine === "gallery-dl" && /^\[tiktok\]\[error\] Region locked\b/i.test(error)),
+        )
+    ) {
+        return "TikTok restricts access to this post from the bot's region.";
     }
 
     if (/account authentication|cookies|login required|empty media response/i.test(messages)) {

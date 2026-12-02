@@ -5,3 +5,6 @@ allowBuilds:
 minimumReleaseAgeExclude:
     - tinyspawn@1.5.10
     - youtube-dl-exec@3.1.14
+overrides:
+    "@discordjs/ws>ws": 8.23.0
+    "execa>cross-spawn": 7.1.0

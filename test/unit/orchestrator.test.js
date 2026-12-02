@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import dns from "node:dns";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -475,6 +476,62 @@ test("does not misreport a generic HTTP 403 as missing account cookies", async (
             engines,
         }),
         (error) => /blocked automated access/.test(error.message) && !/cookies/i.test(error.message),
+    );
+});
+
+test("reports a TikTok regional restriction after fallback and redacts the engine URL", async (t) => {
+    t.mock.method(dns.promises, "lookup", async () => [{ address: "93.184.216.34", family: 4 }]);
+    const jobDir = await tempJob();
+    t.after(() => fs.rm(jobDir, { recursive: true, force: true }));
+    const calls = [];
+    const engines = new Map([
+        [
+            "yt-dlp",
+            async () => {
+                calls.push("yt-dlp");
+                throw new DownloadMethodError(
+                    "yt-dlp",
+                    "ERROR: [TikTok] 123: Video not available, status code 10231; https://example.com/video?token=fixture-secret",
+                );
+            },
+        ],
+        [
+            "page-metadata",
+            async () => {
+                calls.push("page-metadata");
+                throw new DownloadMethodError("page-metadata", "The page exposed no downloadable media metadata.");
+            },
+        ],
+    ]);
+
+    await assert.rejects(
+        downloadMedia("https://vt.tiktok.com/fixture/", jobDir, { plan: [...engines.keys()], engines }),
+        (error) => {
+            assert.equal(error.code, "DOWNLOAD_FAILED");
+            assert.equal(error.message, "TikTok restricts access to this post from the bot's region.");
+            assert.doesNotMatch(error.attempts[0].error, /fixture-secret/);
+            return true;
+        },
+    );
+    assert.deepEqual(calls, ["yt-dlp", "page-metadata"]);
+});
+
+test("recognizes gallery-dl's TikTok regional restriction", async (t) => {
+    t.mock.method(dns.promises, "lookup", async () => [{ address: "93.184.216.34", family: 4 }]);
+    const jobDir = await tempJob();
+    t.after(() => fs.rm(jobDir, { recursive: true, force: true }));
+    const engines = new Map([
+        [
+            "gallery-dl",
+            async () => {
+                throw new DownloadMethodError("gallery-dl", "[tiktok][error] Region locked");
+            },
+        ],
+    ]);
+
+    await assert.rejects(
+        downloadMedia("https://www.tiktok.com/@fixture/video/123", jobDir, { plan: [...engines.keys()], engines }),
+        { code: "DOWNLOAD_FAILED", message: "TikTok restricts access to this post from the bot's region." },
     );
 });
 
